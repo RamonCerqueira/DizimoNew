@@ -1,0 +1,185 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  PIX
+}
+
+// Modelo de Usuário (Dizimista ou Admin)
+model User {
+  id        Int     @id @default(autoincrement())
+  // Nome do dizimista
+  name      String
+  // Email único do usuário
+  email     String  @unique
+  // Telefone do dizimista
+  phone     String?
+  // Senha hash (bcrypt)
+  password  String
+  // Role: 'user' (dizimista) ou 'admin' (administrador)
+  role      String  @default("user")
+  // Status ativo/inativo
+  active    Boolean @default(true)
+  // Parcelas do usuário
+  parcels   Parcel[]
+  paymentsRegistered Payment[] @relation("PaymentRegisteredBy")
+  parcelsPaid Parcel[] @relation("ParcelPaidBy")
+  financialAuditLogs FinancialAuditLog[]
+  passwordResetRequests PasswordResetRequest[]
+  adminAuditLogs AdminAuditLog[] @relation("AdminAuditLogs")
+  createdMessages Message[] @relation("MessagesCreated")
+  notifications Notification[]
+  // Data de criação
+  createdAt DateTime @default(now())
+  // Data de atualização
+  updatedAt DateTime @updatedAt
+  
+  organizationId Int?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+}
+
+model Organization {
+  id        Int      @id @default(autoincrement())
+  name      String
+  slug      String   @unique
+  domain    String?  @unique
+  users     User[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Modelo de Parcela (Dízimo mensal)
+model Parcel {
+  id        Int     @id @default(autoincrement())
+  // Referência ao usuário (dizimista)
+  userId    Int
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Mês da parcela (1-12)
+  month     Int
+  // Ano da parcela
+  year      Int
+  // Valor da parcela em centavos (para evitar problemas com decimais)
+  amount    Int
+  // Status: 'pending' (pendente) ou 'paid' (pago)
+  status    String  @default("pending")
+  paidAt    DateTime?
+  paymentMethod PaymentMethod?
+  paidByAdminId Int?
+  paidByAdmin User? @relation("ParcelPaidBy", fields: [paidByAdminId], references: [id], onDelete: SetNull)
+  payment   Payment?
+  auditLogs FinancialAuditLog[]
+  // Data de criação
+  createdAt DateTime @default(now())
+  // Data de atualização
+  updatedAt DateTime @updatedAt
+  
+  @@unique([userId, month, year])
+}
+
+model Payment {
+  id          Int           @id @default(autoincrement())
+  parcelId    Int           @unique
+  parcel      Parcel        @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  amount      Int
+  method      PaymentMethod
+  paidAt      DateTime      @default(now())
+  notes       String?
+  createdById Int
+  createdBy   User          @relation("PaymentRegisteredBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime      @default(now())
+  auditLogs   FinancialAuditLog[]
+}
+
+model FinancialAuditLog {
+  id        Int           @id @default(autoincrement())
+  action    String
+  adminId   Int
+  admin     User          @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  parcelId  Int?
+  parcel    Parcel?       @relation(fields: [parcelId], references: [id], onDelete: SetNull)
+  paymentId Int?
+  payment   Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  method    PaymentMethod?
+  amount    Int?
+  metadata  Json?
+  createdAt DateTime      @default(now())
+
+  @@index([adminId, createdAt])
+  @@index([parcelId])
+  @@index([paymentId])
+}
+
+model PasswordResetRequest {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  requestedAt DateTime @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+  requestIp String?
+  userAgent String?
+
+  @@index([userId, requestedAt])
+  @@index([expiresAt])
+}
+
+model AdminAuditLog {
+  id        Int      @id @default(autoincrement())
+  adminId   Int?
+  admin     User?    @relation("AdminAuditLogs", fields: [adminId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  Int?
+  metadata  Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([adminId, createdAt])
+  @@index([entity, entityId])
+}
+
+model Message {
+  id          Int      @id @default(autoincrement())
+  subject     String
+  body        String
+  audience    Json
+  status      String   @default("draft")
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  createdById Int
+  createdBy   User     @relation("MessagesCreated", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  notifications Notification[]
+
+  @@index([status, scheduledAt])
+  @@index([createdById, createdAt])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messageId Int?
+  message   Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  title     String
+  body      String
+  createdAt DateTime @default(now())
+  readAt    DateTime?
+
+  @@index([userId, createdAt])
+  @@index([readAt])
+}

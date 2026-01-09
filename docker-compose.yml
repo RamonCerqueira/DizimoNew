@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  # Aplicação Next.js
+  app:
+    container_name: pastoral-dizimo-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/pastoral_dizimo
+      - NEXT_PUBLIC_APP_URL=http://localhost:3000
+      - JWT_SECRET=change_me_in_production_please
+    depends_on:
+      - db
+    networks:
+      - dizimo-network
+
+  # Banco de Dados PostgreSQL
+  db:
+    container_name: pastoral-dizimo-db
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: pastoral_dizimo
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - dizimo-network
+
+volumes:
+  postgres_data:
+
+networks:
+  dizimo-network:
+    driver: bridge
